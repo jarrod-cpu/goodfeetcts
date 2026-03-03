@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#0C1520"/>
+<title>Good Feet Australia — CTS</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:#0C1520;color:#E2EDF8;font-family:'Segoe UI',system-ui,sans-serif;}
+button,input,textarea{font-family:inherit;outline:none;}
+button{cursor:pointer;}
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:#131F2E;}
+::-webkit-scrollbar-thumb{background:#1E3048;border-radius:3px;}
+
+/* Layout */
+.hdr{background:#131F2E;border-bottom:1px solid #1E3048;padding:0 16px;position:sticky;top:0;z-index:100;}
+.hdr-inner{max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;height:56px;}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-icon{background:linear-gradient(135deg,#00C9A7,#00A085);border-radius:10px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:16px;}
+.logo-title{font-weight:900;font-size:14px;}
+.logo-sub{font-size:9px;color:#5C7A99;letter-spacing:1px;}
+.nav{display:flex;gap:5px;align-items:center;flex-wrap:wrap;}
+.nav-btn{padding:6px 12px;border-radius:8px;border:none;font-weight:700;font-size:11px;transition:all .15s;}
+.nav-btn.active{background:#00C9A7;color:#0C1520;}
+.nav-btn.inactive{background:#192741;color:#5C7A99;}
+.nav-btn.alert-tab{color:#FFBA08;}
+.page{max-width:1200px;margin:0 auto;padding:20px 16px;}
+
+/* Cards */
+.card{background:#131F2E;border-radius:14px;padding:20px 22px;border:1px solid #1E3048;}
+.card2{background:#192741;border-radius:10px;padding:10px 14px;}
+.stat-card{background:#131F2E;border-radius:14px;padding:18px 20px;}
+
+/* Grid helpers */
+.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.grid-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;}
+
+/* Bar */
+.bar-track{border-radius:99px;overflow:hidden;}
+.bar-fill{border-radius:99px;transition:width .5s;}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999;display:flex;align-items:center;justify-content:center;padding:12px;}
+.modal{background:#131F2E;border-radius:20px;padding:24px;width:100%;max-width:620px;max-height:92vh;overflow-y:auto;border:1px solid #1E3048;}
+.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+/* Misc */
+.saved{font-size:11px;color:#00C9A7;font-weight:700;margin-right:4px;}
+.tag{padding:3px 10px;border-radius:99px;font-weight:700;font-size:13px;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ─── MONTH ENGINE ────────────────────────────────────────────────────────────
+const MONTH_NAMES=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const G={cr:.65,dta:1550,upAvg:850};
+const REV_TARGET=100000;
+const NSR=["Think About It","Too Much Money","Need to Talk to Spouse","Left to Check Insurance","Talk to Doctor","Ran Out of Time","Diabetic / Medical"];
+const SRCS=["Radio","Facebook","Google","Referral"];
+
+function daysInMonth(year,month){return new Date(year,month+1,0).getDate();}
+// Day of week for 1st of month: 0=Sun,1=Mon...6=Sat → we want Mon=0 offset
+function monthStartOffset(year,month){
+  const d=new Date(year,month,1).getDay(); // 0=Sun
+  return d===0?6:d-1; // convert to Mon-based
+}
+function weekRangesFor(year,month){
+  const total=daysInMonth(year,month);
+  const ranges=[];
+  for(let s=1;s<=total;s+=7){ranges.push([s,Math.min(s+6,total)]);}
+  return ranges;
+}
+function blankDay(d){return{d,su:0,hu:0,sd:0,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]};}
+function storageKey(year,month){return `gfa_cts_${year}_${String(month+1).padStart(2,'0')}`;}
+function monthLabel(year,month){return MONTH_NAMES[month]+' '+year;}
+
+// ─── FEB 2026 SEED ───────────────────────────────────────────────────────────
+const FEB_SEED=[
+  {d:1,su:0,hu:2,sd:0,hd:8198,so:0,ho:0,sr:0,hr:0,rf:0,hf:2600,sdt:0,hdt:2,rsn:[0,0,0,0,0,0,0],src:[1,0,0,1]},
+  {d:2,su:0,hu:3,sd:0,hd:3999,so:0,ho:0,sr:0,hr:240,rf:0,hf:0,sdt:0,hdt:1,rsn:[0,0,0,0,0,0,0],src:[1,0,0,0]},
+  {d:3,su:2,hu:0,sd:8598,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:2,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:4,su:2,hu:0,sd:0,hd:0,so:400,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:5,su:2,hu:0,sd:0,hd:0,so:800,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,1,0,0,0],src:[0,0,0,0]},
+  {d:6,su:1,hu:2,sd:0,hd:0,so:0,ho:0,sr:0,hr:75,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:7,su:3,hu:2,sd:4599,hd:7099,so:0,ho:0,sr:599,hr:0,rf:0,hf:0,sdt:1,hdt:2,rsn:[0,0,0,0,0,0,0],src:[0,1,0,0]},
+  {d:8,su:0,hu:1,sd:0,hd:2500,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:1,rsn:[0,0,0,0,0,0,0],src:[1,0,0,0]},
+  {d:9,su:0,hu:2,sd:0,hd:4599,so:0,ho:0,sr:0,hr:75,rf:0,hf:0,sdt:0,hdt:2,rsn:[0,0,0,0,0,0,0],src:[0,1,0,0]},
+  {d:10,su:2,hu:0,sd:0,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,1,0,0,0,0],src:[0,0,0,0]},
+  {d:11,su:3,hu:0,sd:3599,hd:0,so:0,ho:0,sr:300,hr:0,rf:0,hf:0,sdt:1,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,1,0,0]},
+  {d:12,su:3,hu:0,sd:3999,hd:0,so:0,ho:0,sr:88,hr:0,rf:0,hf:0,sdt:1,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,1,0]},
+  {d:13,su:4,hu:2,sd:0,hd:0,so:0,ho:400,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,1,0,0,0,0,0],src:[0,0,0,0]},
+  {d:14,su:3,hu:1,sd:9198,hd:4599,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:2,hdt:1,rsn:[0,0,0,0,0,0,0],src:[0,1,1,0]},
+  {d:15,su:0,hu:2,sd:0,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:16,su:0,hu:1,sd:0,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:17,su:1,hu:0,sd:0,hd:1000,so:199.95,ho:0,sr:649,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,1,0,0,0,0],src:[0,0,0,0]},
+  {d:18,su:4,hu:0,sd:300,hd:0,so:0,ho:0,sr:164.5,hr:0,rf:0,hf:0,sdt:1,hdt:0,rsn:[0,1,0,0,0,0,0],src:[1,0,0,0]},
+  {d:19,su:1,hu:1,sd:640,hd:3999,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:1,hdt:1,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:20,su:2,hu:0,sd:0,hd:0,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:21,su:2,hu:3,sd:0,hd:3999,so:0,ho:259,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:1,rsn:[0,0,1,0,0,0,0],src:[0,0,0,0]},
+  {d:22,su:0,hu:1,sd:0,hd:0,so:0,ho:0,sr:0,hr:1000,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:23,su:2,hu:0,sd:0,hd:0,so:0,ho:0,sr:800,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,1,0,0,0,0],src:[0,0,0,0]},
+  {d:24,su:1,hu:0,sd:0,hd:1000,so:0,ho:0,sr:0,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:25,su:2,hu:0,sd:3599,hd:0,so:0,ho:0,sr:23.95,hr:0,rf:0,hf:0,sdt:1,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,1]},
+  {d:26,su:1,hu:0,sd:0,hd:0,so:0,ho:0,sr:40,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,0,0,0,0,0,0],src:[0,0,0,0]},
+  {d:27,su:3,hu:0,sd:0,hd:0,so:400,ho:0,sr:75,hr:0,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,1,0,0,0,0,0],src:[0,0,0,0]},
+  {d:28,su:0,hu:5,sd:0,hd:0,so:0,ho:7596,sr:0,hr:1298.95,rf:0,hf:0,sdt:0,hdt:0,rsn:[0,1,0,0,0,0,0],src:[0,0,0,0]},
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const f$=(n,d=0)=>'$'+Number(n||0).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fp=n=>(n*100).toFixed(0)+'%';
+const nv=v=>Number(v)||0;
+
+function gradeOf(u){
+  if(!u||isNaN(u))return{g:'—',c:'#64748B',r:0};
+  if(u>=850)return{g:'A+',c:'#00C9A7',r:5};
+  if(u>=650)return{g:'A',c:'#22C55E',r:4};
+  if(u>=500)return{g:'B',c:'#84CC16',r:3};
+  if(u>=350)return{g:'C',c:'#FFBA08',r:2};
+  if(u>=200)return{g:'D',c:'#F97316',r:1};
+  return{g:'F',c:'#EF4444',r:0};
+}
+
+function pStats(days,p){
+  const iS=p==='Sabrina';
+  let ups=0,demo=0,other=0,ret=0,ref=0,dtSeen=0,dtSold=0;
+  days.forEach(d=>{
+    ups+=nv(iS?d.su:d.hu);demo+=nv(iS?d.sd:d.hd);other+=nv(iS?d.so:d.ho);
+    ret+=nv(iS?d.sr:d.hr);ref+=nv(iS?d.rf:d.hf);dtSeen+=nv(iS?d.sdt:d.hdt);
+    if(nv(iS?d.sd:d.hd)>0)dtSold++;
+  });
+  const total=demo+other+ret-ref;
+  return{ups,demo,other,ret,ref,dtSeen,dtSold,total,
+    upAvg:ups?total/ups:0,cr:dtSeen?dtSold/dtSeen:0,dta:dtSold?demo/dtSold:0};
+}
+function dayTotal(d){return nv(d.sd)+nv(d.so)+nv(d.sr)-nv(d.rf)+nv(d.hd)+nv(d.ho)+nv(d.hr)-nv(d.hf);}
+
+function genCoaching(days,weekRanges){
+  const alerts=[];
+  const weeks=weekRanges.map(([s,e],wi)=>{
+    const wd=days.filter(d=>d.d>=s&&d.d<=e);
+    return{wi,s,e,sab:pStats(wd,'Sabrina'),hel:pStats(wd,'Helen')};
+  }).filter(w=>w.sab.ups>0||w.hel.ups>0);
+  weeks.forEach((w,i)=>{
+    const prev=i>0?weeks[i-1]:null;
+    const wl=`Week ${w.wi+1} (Days ${w.s}–${w.e})`;
+    ['Sabrina','Helen'].forEach(name=>{
+      const cur=name==='Sabrina'?w.sab:w.hel;
+      const prv=prev?(name==='Sabrina'?prev.sab:prev.hel):null;
+      const cg=gradeOf(cur.upAvg),pg=prv?gradeOf(prv.upAvg):null;
+      const issues=[],tips=[];
+      if(pg&&cg.r<pg.r){issues.push(`Grade dropped ${pg.g} → ${cg.g}`);tips.push('Review what changed — demo count, objections, or ticket size?');}
+      if(cur.dtSeen>=2&&cur.cr<G.cr){issues.push(`Closing ratio ${fp(cur.cr)} below ${fp(G.cr)} goal`);tips.push('Role-play the close. Walk through last 2 non-sales step-by-step.');}
+      if(cur.dtSold>0&&cur.dta<G.dta){issues.push(`Demo ticket avg ${f$(cur.dta)} below ${f$(G.dta)} goal`);tips.push('Check 3-step system usage. Review upsell script.');}
+      if(cur.ups>=3&&cur.upAvg<G.upAvg){issues.push(`Up average ${f$(cur.upAvg)} below ${f$(G.upAvg)} goal`);tips.push(`${cur.ups} ups but only ${f$(cur.total)} total. Focus on demo conversion.`);}
+      if(cur.ups>=3&&cur.dtSeen===0){issues.push(`${cur.ups} ups seen but 0 demos`);tips.push('Seeing customers but not converting to fittings. Review opening script.');}
+      if(!issues.length&&cur.ups>=2){
+        alerts.push({week:wl,name,type:'positive',grade:cg.g,gc:cg.c,headline:`${name} performing strongly`,body:`Up avg ${f$(cur.upAvg)}, closing ${fp(cur.cr)}.`,action:'👏 Acknowledge to the team — momentum matters.'});
+        return;
+      }
+      if(issues.length){
+        const sev=cg.r<=1?'critical':cg.r<=2?'warning':'info';
+        alerts.push({week:wl,name,type:sev,grade:cg.g,gc:cg.c,headline:`${name} needs a conversation — ${wl}`,issues,tips,
+          action:sev==='critical'?`🔴 Schedule 1:1 with ${name} before end of this week.`:`🟡 5 mins with ${name} at next shift start.`});
+      }
+    });
+  });
+  const rsns=NSR.map((_,i)=>days.reduce((a,d)=>a+nv((d.rsn||[])[i]),0));
+  const top=rsns.map((v,i)=>({v,r:NSR[i]})).sort((a,b)=>b.v-a.v)[0];
+  if(top?.v>=3)alerts.push({week:'Month Overall',name:'Both',type:'pattern',grade:null,gc:null,
+    headline:`Top objection: "${top.r}"`,issues:[`Appeared ${top.v} times this month`],
+    tips:[`Run a team session on handling "${top.r}". Build a 3-line response script together.`],
+    action:"📋 Add to this week's team meeting agenda."});
+  return alerts;
+}
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+const now=new Date();
+let STATE={
+  year:now.getFullYear(),
+  month:now.getMonth(), // 0-based
+  days:null,
+  view:'dash',
+  editDay:null,
+  saved:false,
+  openCoach:{},
+  get label(){return monthLabel(this.year,this.month);},
+  get key(){return storageKey(this.year,this.month);},
+  get daysInMonth(){return daysInMonth(this.year,this.month);},
+  get startOffset(){return monthStartOffset(this.year,this.month);},
+  get weekRanges(){return weekRangesFor(this.year,this.month);},
+  get coaching(){return this.days?genCoaching(this.days,this.weekRanges):[];},
+  get totals(){
+    if(!this.days)return{tot:0,sT:0,hT:0,ups:0,sUps:0,hUps:0,radio:0,fb:0,gg:0,ref:0,rsns:Array(7).fill(0)};
+    let tot=0,sT=0,hT=0,ups=0,sUps=0,hUps=0,radio=0,fb=0,gg=0,ref=0,rsns=Array(7).fill(0);
+    this.days.forEach(d=>{
+      const s=nv(d.sd)+nv(d.so)+nv(d.sr)-nv(d.rf);
+      const h=nv(d.hd)+nv(d.ho)+nv(d.hr)-nv(d.hf);
+      sT+=s;hT+=h;tot+=s+h;sUps+=nv(d.su);hUps+=nv(d.hu);ups+=nv(d.su)+nv(d.hu);
+      if(d.src){radio+=nv(d.src[0]);fb+=nv(d.src[1]);gg+=nv(d.src[2]);ref+=nv(d.src[3]);}
+      if(d.rsn)d.rsn.forEach((v,i)=>rsns[i]+=nv(v));
+    });
+    return{tot,sT,hT,ups,sUps,hUps,radio,fb,gg,ref,rsns};
+  }
+};
+
+function loadMonth(year,month){
+  const key=storageKey(year,month);
+  // Feb 2026 gets real seed data
+  const isFeb2026=(year===2026&&month===1);
+  try{
+    const r=localStorage.getItem(key);
+    if(r)return JSON.parse(r);
+  }catch(e){}
+  if(isFeb2026)return FEB_SEED.map(d=>({...d,rsn:[...d.rsn],src:[...d.src]}));
+  // All other months: blank days
+  return Array.from({length:daysInMonth(year,month)},(_,i)=>blankDay(i+1));
+}
+
+function saveMonth(){
+  try{localStorage.setItem(STATE.key,JSON.stringify(STATE.days));}catch(e){}
+}
+
+function switchMonth(year,month){
+  STATE.year=year;
+  STATE.month=month;
+  STATE.days=loadMonth(year,month);
+  STATE.editDay=null;
+  STATE.openCoach={};
+  renderApp();
+}
+
+function prevMonth(){
+  let m=STATE.month-1,y=STATE.year;
+  if(m<0){m=11;y--;}
+  switchMonth(y,m);
+}
+function nextMonth(){
+  let m=STATE.month+1,y=STATE.year;
+  if(m>11){m=0;y++;}
+  switchMonth(y,m);
+}
+
+// ─── RENDER HELPERS ──────────────────────────────────────────────────────────
+function re(tag,attrs,...children){
+  const el=document.createElement(tag);
+  if(attrs)Object.entries(attrs).forEach(([k,v])=>{
+    if(k==='style'&&typeof v==='object'){Object.assign(el.style,v);}
+    else if(k.startsWith('on')&&typeof v==='function'){el.addEventListener(k.slice(2).toLowerCase(),v);}
+    else if(k==='className'){el.className=v;}
+    else el.setAttribute(k,v);
+  });
+  children.flat(Infinity).forEach(c=>{
+    if(c==null||c===false)return;
+    el.appendChild(typeof c==='string'||typeof c==='number'?document.createTextNode(String(c)):c);
+  });
+  return el;
+}
+const div=(...a)=>re('div',...a);
+const span=(...a)=>re('span',...a);
+const btn=(...a)=>re('button',...a);
+const inp=(attrs)=>re('input',attrs);
+const txt=(attrs,...c)=>re('textarea',attrs,...c);
+const tbl=(...a)=>re('table',...a);
+const tr=(...a)=>re('tr',...a);
+const td=(...a)=>re('td',...a);
+const th=(...a)=>re('th',...a);
+
+// ─── UI COMPONENTS ────────────────────────────────────────────────────────────
+function Bar(val,max,color,h=7){
+  const p=max?Math.min(val/max*100,100):0;
+  return div({style:{background:'#192741',borderRadius:'99px',height:h+'px',overflow:'hidden'}},
+    div({style:{width:p+'%',height:'100%',background:color,borderRadius:'99px',transition:'width .5s'}}));
+}
+
+function StatCard(label,val,sub,color,icon){
+  return div({style:{background:'#131F2E',borderRadius:'14px',padding:'18px 20px',borderLeft:`3px solid ${color}`}},
+    div({style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start'}},
+      div(null,
+        div({style:{fontSize:'10px',fontWeight:'700',letterSpacing:'1px',color:'#5C7A99',textTransform:'uppercase',marginBottom:'6px'}},label),
+        div({style:{fontSize:'22px',fontWeight:'900',color:'#E2EDF8',lineHeight:'1'}},val),
+        sub?div({style:{fontSize:'11px',color:'#5C7A99',marginTop:'5px'}},sub):null
+      ),
+      span({style:{fontSize:'22px',opacity:'.6'}},icon)
+    )
+  );
+}
+
+function MetricRow(label,val,goal,fmt){
+  const ok=val>=goal;
+  return div({style:{marginBottom:'13px'}},
+    div({style:{display:'flex',justifyContent:'space-between',marginBottom:'5px'}},
+      span({style:{fontSize:'12px',color:'#5C7A99'}},label),
+      div({style:{display:'flex',gap:'8px',alignItems:'center'}},
+        span({style:{fontSize:'13px',fontWeight:'800',color:ok?'#00C9A7':'#FFBA08'}},fmt(val)),
+        span({style:{fontSize:'10px',color:'#5C7A99'}},'goal: '+fmt(goal)),
+        span({style:{fontSize:'12px'}},ok?'✅':'⚠️')
+      )
+    ),
+    Bar(val,goal*1.5,ok?'#00C9A7':'#FFBA08',5)
+  );
+}
+
+function GradeCircle(g,c,size=44){
+  return div({style:{width:size+'px',height:size+'px',borderRadius:'50%',border:`2px solid ${c}`,display:'flex',alignItems:'center',justifyContent:'center',background:c+'22',flexShrink:'0'}},
+    span({style:{fontSize:Math.round(size*.32)+'px',fontWeight:'900',color:c}},g));
+}
+
+function PersonCard(name,days,color){
+  const s=pStats(days,name);
+  const{g,c}=gradeOf(s.upAvg);
+  return div({style:{background:'#131F2E',borderRadius:'16px',padding:'22px',borderTop:`3px solid ${color}`}},
+    div({style:{display:'flex',alignItems:'center',gap:'12px',marginBottom:'20px'}},
+      div({style:{width:'44px',height:'44px',borderRadius:'50%',background:color+'33',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:'900',fontSize:'17px',color}},name[0]),
+      div(null,
+        div({style:{fontWeight:'800',fontSize:'16px',color:'#E2EDF8'}},name),
+        div({style:{fontSize:'11px',color:'#5C7A99'}},`${s.ups} ups · ${s.dtSeen} demos · ${s.dtSold} sold`)
+      ),
+      div({style:{marginLeft:'auto'}},GradeCircle(g,c))
+    ),
+    div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'18px'}},
+      ...[['Total Sales',f$(s.total)],['Up Average',f$(s.upAvg)],['Demo Sales',f$(s.demo)],['Other+Returns',f$(s.other+s.ret)]].map(([l,v])=>
+        div({style:{background:'#192741',borderRadius:'10px',padding:'10px 14px'}},
+          div({style:{fontSize:'10px',color:'#5C7A99',marginBottom:'3px'}},l),
+          div({style:{fontSize:'15px',fontWeight:'800',color:'#E2EDF8'}},v)
+        )
+      )
+    ),
+    MetricRow('Closing Ratio',s.cr,G.cr,fp),
+    MetricRow('Demo Ticket Avg',s.dta,G.dta,f$),
+    MetricRow('Up Average',s.upAvg,G.upAvg,f$),
+    s.ref>0?div({style:{background:'#EF444422',border:'1px solid #EF444444',borderRadius:'8px',padding:'6px 12px',marginTop:'8px',fontSize:'12px',color:'#EF4444'}},`⚠️ Refunds: ${f$(s.ref)}`):null
+  );
+}
+
+function CoachCard(a,idx){
+  const cols={positive:'#00C9A7',warning:'#FFBA08',critical:'#EF4444',pattern:'#A78BFA',info:'#3B82F6'};
+  const icons={positive:'🌟',warning:'⚠️',critical:'🔴',pattern:'📋',info:'ℹ️'};
+  const c=cols[a.type]||'#3B82F6';
+  const open=!!STATE.openCoach[idx];
+  const body=div({style:{borderTop:'1px solid #1E3048',padding:'16px 20px'}},
+    a.body?div({style:{fontSize:'13px',color:'#E2EDF8',marginBottom:'12px'}},a.body):null,
+    a.issues?.length?div(null,
+      div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'8px'}},"WHAT'S HAPPENING"),
+      ...a.issues.map(issue=>div({style:{display:'flex',gap:'8px',marginBottom:'6px',fontSize:'13px',color:'#E2EDF8'}},
+        span({style:{color:c}},'→'),span(null,issue)))
+    ):null,
+    a.tips?.length?div(null,
+      div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'8px'}},'COACHING TIPS'),
+      ...a.tips.map(tip=>div({style:{background:'#192741',borderRadius:'8px',padding:'10px 14px',marginBottom:'6px',fontSize:'13px',color:'#E2EDF8',borderLeft:`3px solid ${c}`}},'💬 '+tip))
+    ):null,
+    div({style:{background:c+'18',border:`1px solid ${c}44`,borderRadius:'8px',padding:'10px 14px',fontSize:'13px',fontWeight:'700',color:c}},a.action)
+  );
+  if(!open)body.style.display='none';
+  const header=div({style:{display:'flex',alignItems:'center',gap:'14px',padding:'16px 20px',cursor:'pointer'}},
+    span({style:{fontSize:'20px'}},icons[a.type]),
+    div({style:{flex:'1'}},
+      div({style:{fontSize:'11px',color:'#5C7A99',marginBottom:'2px'}},a.week+' · '+a.name),
+      div({style:{fontWeight:'700',fontSize:'14px',color:'#E2EDF8'}},a.headline)
+    ),
+    a.grade?GradeCircle(a.grade,a.gc,36):null,
+    span({style:{color:'#5C7A99',fontSize:'14px',transition:'transform .2s',display:'inline-block',transform:open?'rotate(180deg)':'none'}},'▼')
+  );
+  header.addEventListener('click',()=>{
+    STATE.openCoach[idx]=!STATE.openCoach[idx];
+    body.style.display=STATE.openCoach[idx]?'':'none';
+    header.querySelector('span:last-child').style.transform=STATE.openCoach[idx]?'rotate(180deg)':'none';
+  });
+  return div({style:{background:'#131F2E',borderRadius:'14px',overflow:'hidden',border:`1px solid ${c}44`,marginBottom:'12px'}},header,body);
+}
+
+// ─── DAY MODAL ────────────────────────────────────────────────────────────────
+function buildModal(dayIdx){
+  const dayNum=STATE.days[dayIdx].d;
+  const orig=STATE.days[dayIdx];
+  const f={...orig,rsn:[...(orig.rsn||Array(7).fill(0))],src:[...(orig.src||[0,0,0,0])]};
+  const overlay=div({style:{position:'fixed',inset:'0',background:'rgba(0,0,0,.85)',zIndex:'999',display:'flex',alignItems:'center',justifyContent:'center',padding:'12px'}});
+  const numInp=(k,w='100%')=>{
+    const el=inp({type:'number',min:'0',value:f[k]||"",placeholder:'0'});
+    el.style.cssText=`width:${w};padding:8px 10px;background:#0C1520;border:1px solid #1E3048;border-radius:8px;color:#E2EDF8;font-size:15px;font-weight:700;box-sizing:border-box`;
+    el.addEventListener('input',e=>{f[k]=+e.target.value||0;updateTotals();});
+    return el;
+  };
+  const sTotEl=span(null,'$0');const hTotEl=span(null,'$0');
+  function updateTotals(){
+    sTotEl.textContent=f$(nv(f.sd)+nv(f.so)+nv(f.sr)-nv(f.rf));
+    hTotEl.textContent=f$(nv(f.hd)+nv(f.ho)+nv(f.hr)-nv(f.hf));
+  }
+  updateTotals();
+  const persGrid=div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px',marginBottom:'18px'}},
+    ...[['Sabrina','#A78BFA',[['su','UPS Seen'],['sdt','Demos Today'],['sd','Demo Sales $'],['so','Other Sales $'],['sr','Return Sales $'],['rf','Refunds $']]],
+        ['Helen','#38BDF8',[['hu','UPS Seen'],['hdt','Demos Today'],['hd','Demo Sales $'],['ho','Other Sales $'],['hr','Return Sales $'],['hf','Refunds $']]]
+    ].map(([name,col,fields])=>div({style:{background:'#192741',borderRadius:'12px',padding:'16px',borderTop:`3px solid ${col}`}},
+      div({style:{fontWeight:'800',color:col,marginBottom:'12px',fontSize:'14px'}},name),
+      ...fields.map(([k,label])=>div({style:{marginBottom:'8px'}},
+        div({style:{fontSize:'10px',color:'#5C7A99',marginBottom:'3px'}},label),numInp(k)
+      )),
+      div({style:{marginTop:'8px',background:'#0C1520',borderRadius:'8px',padding:'7px 12px',fontSize:'12px',color:'#00C9A7',fontWeight:'800'}},'Total: ',name==='Sabrina'?sTotEl:hTotEl)
+    ))
+  );
+  const rsnInps=Array(7).fill(0).map((_,i)=>{
+    const el=inp({type:'number',min:'0',value:f.rsn[i]||"",placeholder:'0'});
+    el.style.cssText='width:44px;padding:4px 6px;background:#0C1520;border:1px solid #1E3048;border-radius:6px;color:#E2EDF8;font-size:13px;font-weight:700;text-align:center';
+    el.addEventListener('input',e=>{f.rsn[i]=+e.target.value||0;});return el;
+  });
+  const rsnGrid=div({style:{marginBottom:'16px'}},
+    div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'10px'}},'NON-SALE REASONS'),
+    div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'7px'}},
+      ...NSR.map((r,i)=>div({style:{display:'flex',alignItems:'center',gap:'8px',background:'#192741',borderRadius:'8px',padding:'8px 12px'}},
+        span({style:{fontSize:'11px',color:'#5C7A99',flex:'1',lineHeight:'1.3'}},r),rsnInps[i]
+      ))
+    )
+  );
+  const srcInps=Array(4).fill(0).map((_,i)=>{
+    const el=inp({type:'number',min:'0',value:f.src[i]||"",placeholder:'0'});
+    el.style.cssText='width:100%;padding:6px 8px;background:#0C1520;border:1px solid #1E3048;border-radius:6px;color:#E2EDF8;font-size:14px;font-weight:700;text-align:center;box-sizing:border-box';
+    el.addEventListener('input',e=>{f.src[i]=+e.target.value||0;});return el;
+  });
+  const srcGrid=div({style:{marginBottom:'16px'}},
+    div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'10px'}},'HOW DID THEY HEAR ABOUT US?'),
+    div({style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:'8px'}},
+      ...SRCS.map((s,i)=>div({style:{background:'#192741',borderRadius:'8px',padding:'10px 12px',textAlign:'center'}},
+        div({style:{fontSize:'11px',color:'#5C7A99',marginBottom:'5px'}},['📻','📘','🔍','🤝'][i]+' '+s),srcInps[i]
+      ))
+    )
+  );
+  const notesEl=txt({placeholder:'e.g. Radio ad running today, public holiday...'});
+  notesEl.value=f.notes||'';
+  notesEl.style.cssText='width:100%;background:#192741;border:1px solid #1E3048;border-radius:8px;padding:12px;color:#E2EDF8;font-size:13px;min-height:56px;resize:vertical;font-family:inherit;box-sizing:border-box';
+  notesEl.addEventListener('input',e=>f.notes=e.target.value);
+  const saveBtn=btn(null,'✓ Save Day '+dayNum);
+  saveBtn.style.cssText='width:100%;padding:14px;background:linear-gradient(135deg,#00C9A7,#009B85);border:none;border-radius:12px;color:#0C1520;font-weight:900;font-size:16px;letter-spacing:.5px';
+  saveBtn.addEventListener('click',()=>{
+    f.notes=notesEl.value;
+    STATE.days=STATE.days.map((d,i)=>i===dayIdx?{...f}:d);
+    saveMonth();STATE.editDay=null;STATE.saved=true;
+    setTimeout(()=>{STATE.saved=false;},2000);renderApp();
+  });
+  const closeBtn=btn({style:{background:'none',border:'none',color:'#5C7A99',fontSize:'26px',lineHeight:'1',padding:'0'}},'×');
+  closeBtn.addEventListener('click',()=>{STATE.editDay=null;renderApp();});
+  const modal=div({style:{background:'#131F2E',borderRadius:'20px',padding:'24px',width:'100%',maxWidth:'620px',maxHeight:'92vh',overflowY:'auto',border:'1px solid #1E3048'}},
+    div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'20px'}},
+      div({style:{fontWeight:'900',fontSize:'20px',color:'#E2EDF8'}},'📅 Day '+dayNum+' Entry'),closeBtn
+    ),
+    persGrid,rsnGrid,srcGrid,
+    div({style:{marginBottom:'20px'}},
+      div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'8px'}},'NOTES'),notesEl
+    ),
+    saveBtn
+  );
+  overlay.appendChild(modal);
+  overlay.addEventListener('click',e=>{if(e.target===overlay){STATE.editDay=null;renderApp();}});
+  return overlay;
+}
+
+// ─── MONTH PICKER ─────────────────────────────────────────────────────────────
+function MonthPicker(){
+  const isCurrentMonth=(new Date().getFullYear()===STATE.year&&new Date().getMonth()===STATE.month);
+  const prevBtn=btn(null,'‹');
+  prevBtn.style.cssText='background:#192741;border:none;color:#E2EDF8;font-size:18px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:700';
+  prevBtn.addEventListener('click',prevMonth);
+  const nextBtn=btn(null,'›');
+  nextBtn.style.cssText='background:#192741;border:none;color:#E2EDF8;font-size:18px;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:700';
+  nextBtn.addEventListener('click',nextMonth);
+  const label=div({style:{fontWeight:'900',fontSize:'15px',minWidth:'140px',textAlign:'center',color:'#E2EDF8'}},STATE.label);
+  if(isCurrentMonth)nextBtn.style.opacity='0.3';
+  return div({style:{display:'flex',alignItems:'center',gap:'6px'}},prevBtn,label,nextBtn);
+}
+
+// ─── VIEWS ───────────────────────────────────────────────────────────────────
+function viewOverview(){
+  const T=STATE.totals;
+  const sS=pStats(STATE.days,'Sabrina'),hS=pStats(STATE.days,'Helen');
+  const alerts=STATE.coaching.filter(a=>a.type!=='positive');
+  const pct=Math.round(T.tot/REV_TARGET*100);
+  const splitPct=T.tot?T.sT/T.tot*100:50;
+  return div(null,
+    div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(165px,1fr))',gap:'12px',marginBottom:'18px'}},
+      StatCard('Revenue MTD',f$(T.tot),`${pct}% of $100k target`,'#00C9A7','💰'),
+      StatCard('Sabrina',f$(T.sT),`Up avg: ${f$(sS.upAvg)}`,'#A78BFA','🟣'),
+      StatCard('Helen',f$(T.hT),`Up avg: ${f$(hS.upAvg)}`,'#38BDF8','🔵'),
+      StatCard('Total UPS Seen',T.ups,`${T.sUps} Sab · ${T.hUps} Helen`,'#FFBA08','🦶'),
+      StatCard('Coach Alerts',alerts.length,alerts.length>0?'Click Coach tab':'All good 🎉',alerts.length>0?'#EF4444':'#00C9A7','🎯')
+    ),
+    div({style:{background:'#131F2E',borderRadius:'16px',padding:'22px',marginBottom:'14px',border:'1px solid #1E3048'}},
+      div({style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:'14px'}},
+        div(null,
+          div({style:{fontWeight:'800',fontSize:'15px'}},'Monthly Revenue Target'),
+          div({style:{fontSize:'12px',color:'#5C7A99',marginTop:'3px'}},`${f$(T.tot)} of ${f$(REV_TARGET)}`)
+        ),
+        div({style:{fontSize:'26px',fontWeight:'900',color:T.tot>=REV_TARGET?'#00C9A7':'#FFBA08'}},pct+'%')
+      ),
+      Bar(T.tot,REV_TARGET,T.tot>=REV_TARGET?'#00C9A7':'#FFBA08',12),
+      div({style:{display:'flex',gap:'0',marginTop:'8px',borderRadius:'6px',overflow:'hidden',height:'5px'}},
+        div({style:{width:splitPct+'%',background:'#A78BFA',transition:'width .5s'}}),
+        div({style:{flex:'1',background:'#38BDF8'}})
+      ),
+      div({style:{display:'flex',gap:'14px',marginTop:'7px',fontSize:'11px'}},
+        span({style:{color:'#A78BFA'}},`● Sabrina ${f$(T.sT)} (${Math.round(T.tot?T.sT/T.tot*100:0)}%)`),
+        span({style:{color:'#38BDF8'}},`● Helen ${f$(T.hT)} (${Math.round(T.tot?T.hT/T.tot*100:0)}%)`)
+      )
+    ),
+    div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'14px',marginBottom:'14px'}},
+      ...[['Sabrina',sS,'#A78BFA'],['Helen',hS,'#38BDF8']].map(([name,s,col])=>
+        div({style:{background:'#131F2E',borderRadius:'14px',padding:'20px',border:'1px solid #1E3048',borderTop:`3px solid ${col}`}},
+          div({style:{fontWeight:'800',fontSize:'14px',marginBottom:'16px'}},name+' vs Goals'),
+          MetricRow('Closing Ratio',s.cr||0,G.cr,fp),
+          MetricRow('Demo Ticket Avg',s.dta||0,G.dta,f$),
+          MetricRow('Up Average',s.upAvg||0,G.upAvg,f$)
+        )
+      )
+    ),
+    div({style:{background:'#131F2E',borderRadius:'14px',padding:'20px',border:'1px solid #1E3048'}},
+      div({style:{fontWeight:'800',fontSize:'14px',marginBottom:'14px'}},'📡 Lead Source'),
+      div({style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:'10px'}},
+        ...[['📻 Radio',T.radio,'#FFBA08'],['📘 Facebook',T.fb,'#1877F2'],['🔍 Google',T.gg,'#00C9A7'],['🤝 Referral',T.ref,'#A78BFA']].map(([l,v,c])=>
+          div({style:{background:'#192741',borderRadius:'10px',padding:'14px 16px',borderLeft:`3px solid ${c}`}},
+            div({style:{fontSize:'11px',color:'#5C7A99',marginBottom:'5px'}},l),
+            div({style:{fontSize:'22px',fontWeight:'900',color:c}},v)
+          )
+        )
+      )
+    )
+  );
+}
+
+function viewCoach(){
+  const coaching=STATE.coaching;
+  const alerts=coaching.filter(a=>a.type!=='positive');
+  const positives=coaching.filter(a=>a.type==='positive');
+  return div(null,
+    div({style:{marginBottom:'20px'}},
+      div({style:{fontWeight:'900',fontSize:'20px',marginBottom:'6px'}},'🎯 Weekly Coaching Prompts'),
+      div({style:{fontSize:'13px',color:'#5C7A99'}},'Auto-generated from your data. Updates each time daily entries are saved.')
+    ),
+    !coaching.length?div({style:{background:'#131F2E',borderRadius:'14px',padding:'32px',textAlign:'center',border:'1px solid #1E3048'}},
+      div({style:{fontSize:'32px',marginBottom:'12px'}},'📋'),
+      div({style:{fontWeight:'700',fontSize:'15px',marginBottom:'8px'}},'No data yet'),
+      div({style:{fontSize:'13px',color:'#5C7A99'}},'Enter daily data in the Calendar tab.')
+    ):null,
+    positives.length?div({style:{marginBottom:'20px'}},
+      div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'10px'}},'🌟 RECOGNISE THESE WINS'),
+      ...positives.map((a,i)=>CoachCard(a,i))
+    ):null,
+    alerts.length?div(null,
+      div({style:{fontSize:'11px',fontWeight:'700',color:'#5C7A99',letterSpacing:'1px',marginBottom:'10px'}},'⚠️ ACTION REQUIRED'),
+      ...[...alerts].sort((a,b)=>({critical:0,warning:1,pattern:2,info:3}[a.type]??4)-({critical:0,warning:1,pattern:2,info:3}[b.type]??4))
+        .map((a,i)=>CoachCard(a,positives.length+i))
+    ):null
+  );
+}
+
+function viewStaff(){
+  return div(null,
+    div({style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'16px',marginBottom:'20px'}},
+      PersonCard('Sabrina',STATE.days,'#A78BFA'),
+      PersonCard('Helen',STATE.days,'#38BDF8')
+    ),
+    div({style:{background:'#131F2E',borderRadius:'14px',padding:'22px',border:'1px solid #1E3048'}},
+      div({style:{fontWeight:'800',fontSize:'14px',marginBottom:'16px'}},'📆 Weekly Breakdown'),
+      div({style:{overflowX:'auto'}},
+        tbl({style:{width:'100%',borderCollapse:'collapse',fontSize:'12px'}},
+          re('thead',null,tr(null,...['Week','Person','Closing','Demo Avg','Up Avg','Sales','Grade'].map(h=>
+            th({style:{padding:'8px 12px',color:'#5C7A99',fontWeight:'600',textAlign:'left',borderBottom:'1px solid #1E3048',letterSpacing:'.5px'}},h)
+          ))),
+          re('tbody',null,...STATE.weekRanges.flatMap(([s,e],wi)=>{
+            const wd=STATE.days.filter(d=>d.d>=s&&d.d<=e);
+            return['Sabrina','Helen'].map((name,pi)=>{
+              const st=pStats(wd,name);const{g,c}=gradeOf(st.upAvg);
+              return tr({style:{borderBottom:'1px solid #1E304822'}},
+                pi===0?td({rowspan:'2',style:{padding:'10px 12px',fontWeight:'800',color:'#E2EDF8',verticalAlign:'middle'}},
+                  'Wk '+(wi+1),re('div',{style:{fontSize:'9px',color:'#5C7A99'}},`D${s}–${e}`)
+                ):null,
+                td({style:{padding:'10px 12px',color:name==='Sabrina'?'#A78BFA':'#38BDF8',fontWeight:'700'}},name),
+                td({style:{padding:'10px 12px',color:st.cr>=G.cr?'#00C9A7':'#EF4444',fontWeight:'700'}},fp(st.cr)),
+                td({style:{padding:'10px 12px',color:st.dta>=G.dta?'#00C9A7':'#EF4444',fontWeight:'700'}},f$(st.dta)),
+                td({style:{padding:'10px 12px',color:st.upAvg>=G.upAvg?'#00C9A7':'#EF4444',fontWeight:'700'}},f$(st.upAvg)),
+                td({style:{padding:'10px 12px',fontWeight:'800',color:'#E2EDF8'}},f$(st.total)),
+                td({style:{padding:'10px 12px'}},span({style:{background:c+'22',color:c,padding:'3px 10px',borderRadius:'99px',fontWeight:'700',fontSize:'13px'}},g))
+              );
+            });
+          }))
+        )
+      )
+    )
+  );
+}
+
+function viewCalendar(){
+  const DPT=REV_TARGET/STATE.daysInMonth;
+  const maxRev=Math.max(...STATE.days.map(dayTotal),1);
+  return div(null,
+    div({style:{background:'#131F2E',borderRadius:'16px',padding:'22px',marginBottom:'14px',border:'1px solid #1E3048'}},
+      div({style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:'18px',flexWrap:'wrap',gap:'10px'}},
+        div(null,
+          div({style:{fontWeight:'800',fontSize:'15px'}},STATE.label+' — Daily Grid'),
+          div({style:{fontSize:'11px',color:'#5C7A99',marginTop:'3px'}},'Tap any day to enter or edit data')
+        ),
+        div({style:{display:'flex',gap:'10px',fontSize:'11px'}},
+          ...[['#00C9A766','On target'],['#FFBA0866','Below'],['#1E3048','No data']].map(([c,l])=>
+            div({style:{display:'flex',alignItems:'center',gap:'5px'}},
+              div({style:{width:'10px',height:'10px',background:c,borderRadius:'2px'}}),
+              span({style:{color:'#5C7A99'}},l)
+            )
+          )
+        )
+      ),
+      div({style:{display:'grid',gridTemplateColumns:'repeat(7,1fr)',gap:'7px'}},
+        ...['M','T','W','T','F','S','S'].map(d=>div({style:{fontSize:'9px',fontWeight:'700',color:'#5C7A99',textAlign:'center',padding:'3px 0'}},d)),
+        ...Array.from({length:STATE.startOffset}).map(()=>div(null)),
+        ...STATE.days.map((d,idx)=>{
+          const tot=dayTotal(d);const ups=nv(d.su)+nv(d.hu);const has=ups>0||tot>0;
+          const bg=!has?'#192741':tot>=DPT?'#00C9A722':tot>0?'#FFBA0822':'#192741';
+          const border=!has?'#1E3048':tot>=DPT?'#00C9A766':tot>0?'#FFBA0866':'#1E3048';
+          const cell=div({style:{background:bg,border:`1px solid ${border}`,borderRadius:'10px',padding:'9px 6px',cursor:'pointer',textAlign:'center',minHeight:'58px',transition:'all .15s'}},
+            div({style:{fontSize:'10px',fontWeight:'800',color:'#5C7A99',marginBottom:'3px'}},d.d),
+            has?div(null,
+              div({style:{fontSize:'11px',fontWeight:'800',color:tot>=DPT?'#00C9A7':tot>0?'#FFBA08':'#5C7A99'}},tot>0?f$(tot):'—'),
+              div({style:{fontSize:'9px',color:'#5C7A99'}},ups+' ups')
+            ):div({style:{fontSize:'9px',color:'#1E3048',marginTop:'4px'}},'tap')
+          );
+          cell.addEventListener('click',()=>{STATE.editDay=idx;renderApp();});return cell;
+        })
+      )
+    ),
+    div({style:{background:'#131F2E',borderRadius:'14px',padding:'20px',border:'1px solid #1E3048'}},
+      div({style:{fontWeight:'700',fontSize:'13px',marginBottom:'14px'}},'Daily Revenue'),
+      div({style:{display:'flex',gap:'2px',alignItems:'flex-end',height:'100px'}},
+        ...STATE.days.map((d,i)=>{
+          const tot=dayTotal(d);const barH=Math.max(tot/maxRev*88,tot>0?4:2);
+          const col=tot>=DPT?'#00C9A7':tot>0?'#FFBA08':'#192741';
+          const bar=div({style:{flex:'1',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'flex-end',height:'100%',cursor:'pointer',gap:'2px'}},
+            div({style:{width:'80%',height:barH+'px',background:col,borderRadius:'2px 2px 0 0',transition:'all .3s'}}),
+            div({style:{fontSize:'7px',color:'#5C7A99'}},d.d)
+          );
+          bar.title=`Day ${d.d}: ${f$(tot)}`;
+          bar.addEventListener('click',()=>{STATE.editDay=i;renderApp();});return bar;
+        })
+      )
+    )
+  );
+}
+
+function viewGuide(){
+  return div(null,
+    div({style:{background:'#131F2E',borderRadius:'16px',padding:'24px',marginBottom:'16px',border:'1px solid #1E3048'}},
+      div({style:{fontWeight:'900',fontSize:'18px',marginBottom:'6px'}},'📘 How to Use This Dashboard'),
+      div({style:{fontSize:'13px',color:'#5C7A99',marginBottom:'22px'}},'Replaces the 30-tab Google Sheet. Takes 2 minutes per day.'),
+      div({style:{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(250px,1fr))',gap:'12px'}},
+        ...[['📅','Open the Calendar tab','Each day, tap the day number on the grid to open the entry form.'],['👥','Enter UPS Seen first','For each staff member, enter how many customers they personally saw.'],['🦶','Enter Demos + Sales','How many demos? Break into: Demo Sales, Other Sales, Return Sales, Refunds.'],['❌','Record Non-Sales','For any demo that didn\'t convert, tick the reason — your best coaching data.'],['📻','Mark Lead Source','If a customer mentions how they found you, add a count to track marketing ROI.'],['💾','Hit Save','Data saves automatically. Update any past day at any time by tapping it.']]
+        .map(([icon,title,desc],i)=>div({style:{background:'#192741',borderRadius:'12px',padding:'16px 18px',display:'flex',gap:'14px',alignItems:'flex-start'}},
+          div({style:{width:'36px',height:'36px',borderRadius:'10px',background:'#00C9A722',display:'flex',alignItems:'center',justifyContent:'center',fontSize:'18px',flexShrink:'0'}},icon),
+          div(null,
+            div({style:{fontWeight:'700',fontSize:'13px',marginBottom:'4px'}},`Step ${i+1}: ${title}`),
+            div({style:{fontSize:'12px',color:'#5C7A99',lineHeight:'1.5'}},desc)
+          )
+        ))
+      )
+    ),
+    div({style:{background:'#131F2E',borderRadius:'16px',padding:'24px',border:'1px solid #1E3048'}},
+      div({style:{fontWeight:'800',fontSize:'15px',marginBottom:'16px'}},'💡 Tips'),
+      ...[['⏱️','End of each shift is the best time to enter — takes under 2 minutes.'],['📱','Bookmark on the store iPad for one-tap access every day.'],['🧑‍💼','Jarrod (CEO): Check Overview and Coach tabs weekly — the system does the analysis for you.'],['🔄','Use the ‹ › arrows in the header to switch between months — each month is stored separately.']]
+      .map(([icon,text])=>div({style:{display:'flex',gap:'12px',marginBottom:'10px',padding:'12px 16px',background:'#192741',borderRadius:'10px'}},
+        span({style:{fontSize:'18px'}},icon),
+        span({style:{fontSize:'13px',color:'#E2EDF8',lineHeight:'1.5'}},text)
+      ))
+    )
+  );
+}
+
+// ─── MAIN RENDER ─────────────────────────────────────────────────────────────
+function renderApp(){
+  const app=document.getElementById('app');app.innerHTML='';
+  const alerts=STATE.coaching.filter(a=>a.type!=='positive');
+  const TABS=[
+    {id:'dash',label:'📊 Overview'},{id:'coach',label:'🎯 Coach'+(alerts.length?` (${alerts.length})`:''),alert:alerts.length>0},
+    {id:'staff',label:'👥 Staff'},{id:'calendar',label:'📅 Calendar'},{id:'guide',label:'📘 Guide'},
+  ];
+  const navBtns=TABS.map(t=>{
+    const b=btn({className:'nav-btn '+(STATE.view===t.id?'active':'inactive')},t.label);
+    if(t.alert&&STATE.view!==t.id)b.style.color='#FFBA08';
+    b.addEventListener('click',()=>{STATE.view=t.id;renderApp();});return b;
+  });
+  const hdr=div({className:'hdr'},
+    div({className:'hdr-inner'},
+      div({className:'logo'},
+        div({className:'logo-icon'},'👟'),
+        div(null,div({className:'logo-title'},'Good Feet Australia'),div({className:'logo-sub'},'MOUNT GRAVATT'))
+      ),
+      MonthPicker(),
+      div({className:'nav'},
+        STATE.saved?span({className:'saved'},'✓ Saved'):null,
+        ...navBtns
+      )
+    )
+  );
+  let content;
+  if(STATE.view==='dash')content=viewOverview();
+  else if(STATE.view==='coach')content=viewCoach();
+  else if(STATE.view==='staff')content=viewStaff();
+  else if(STATE.view==='calendar')content=viewCalendar();
+  else content=viewGuide();
+  app.appendChild(hdr);
+  app.appendChild(div({className:'page'},content));
+  if(STATE.editDay!==null)app.appendChild(buildModal(STATE.editDay));
+}
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+STATE.days=loadMonth(STATE.year,STATE.month);
+renderApp();
+</script>
+</body>
+</html>
